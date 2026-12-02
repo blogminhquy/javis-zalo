@@ -32,6 +32,34 @@ describe("HistoryStore ingest", () => {
         assert.equal(store.count("T1"), 3);
     });
 
+    it("fills a missing attachment link from a later copy of the same message", () => {
+        const store = new HistoryStore();
+        store.ingest("T1", [{ ...m("1", 100), attachment: { type: "chat.photo", url: null } }]);
+        const linked = { type: "chat.photo", url: "https://example.com/a.jpg", description: null };
+        const added = store.ingest("T1", [{ ...m("1", 100), attachment: linked }]);
+        assert.equal(added, 0);
+        assert.equal(store.read("T1").messages[0].attachment.url, "https://example.com/a.jpg");
+    });
+
+    it("never replaces a link that is already stored", () => {
+        const store = new HistoryStore();
+        store.ingest("T1", [{ ...m("1", 100), attachment: { type: "chat.photo", url: "https://example.com/a.jpg" } }]);
+        store.ingest("T1", [{ ...m("1", 100), attachment: { type: "chat.photo", url: "https://example.com/b.jpg" } }]);
+        assert.equal(store.read("T1").messages[0].attachment.url, "https://example.com/a.jpg");
+    });
+
+    it("a filled link survives a reload from disk", () => {
+        const file = join(mkdtempSync(join(tmpdir(), "hist-")), "history.jsonl");
+        const store = new HistoryStore(2000, { filePath: file });
+        store.ingest("T1", [{ ...m("1", Date.now()), attachment: { type: "chat.photo", url: null } }]);
+        store.ingest("T1", [
+            { ...m("1", Date.now()), attachment: { type: "chat.photo", url: "https://example.com/a.jpg" } },
+        ]);
+        const reloaded = new HistoryStore(2000, { filePath: file });
+        assert.equal(reloaded.count("T1"), 1);
+        assert.equal(reloaded.read("T1").messages[0].attachment.url, "https://example.com/a.jpg");
+    });
+
     it("dedupes duplicates within a single batch", () => {
         const store = new HistoryStore();
         const added = store.ingest("T1", [m("1", 100), m("1", 100)]);

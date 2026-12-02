@@ -121,10 +121,22 @@ export class HistoryStore {
 
         const seen = new Set(list.map((m) => String(m.msgId)));
         const fresh = [];
+        // A copy stored without its photo/file link (older build, or a fetch that lacked it) gets
+        // the link from a later copy of the same message. Re-appended so it survives a restart.
+        const filled = [];
         for (const m of messages) {
             if (!m || m.msgId === null || m.msgId === undefined) continue;
             const id = String(m.msgId);
-            if (seen.has(id)) continue;
+            if (seen.has(id)) {
+                if (m.attachment?.url) {
+                    const old = list.find((x) => String(x.msgId) === id);
+                    if (old && old !== m && !old.attachment?.url) {
+                        old.attachment = m.attachment;
+                        filled.push(old);
+                    }
+                }
+                continue;
+            }
             seen.add(id);
             list.push(m);
             fresh.push(m);
@@ -138,6 +150,7 @@ export class HistoryStore {
             }
             this._append(fresh);
         }
+        this._append(filled);
         return added;
     }
 
