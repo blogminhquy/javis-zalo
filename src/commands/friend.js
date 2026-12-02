@@ -4,6 +4,7 @@
 
 import { getApi } from "../core/zalo-client.js";
 import { success, error, info, output } from "../utils/output.js";
+import { rankFriends } from "../utils/name-match.js";
 
 /** Extract numeric error code from zca-js error message string. */
 function extractErrorCode(msg) {
@@ -52,12 +53,7 @@ export function registerFriendCommands(program) {
             try {
                 const result = await getApi().getAllFriends();
                 const friends = Array.isArray(result) ? result : [];
-                const query = name.toLowerCase();
-                const matches = friends.filter((f) => {
-                    const dn = (f.displayName || "").toLowerCase();
-                    const zn = (f.zaloName || "").toLowerCase();
-                    return dn.includes(query) || zn.includes(query);
-                });
+                const matches = rankFriends(friends, name);
                 output(matches, program.opts().json, () => {
                     if (matches.length === 0) {
                         error(`No friends matching "${name}". Use "friend list" to see all.`);
@@ -67,7 +63,7 @@ export function registerFriendCommands(program) {
                     console.log();
                     for (const f of matches) {
                         const display = f.displayName || f.zaloName || "?";
-                        console.log(`  ${f.userId}  ${display}`);
+                        console.log(`  ${f.userId}  ${display}  (${f.match})`);
                     }
                     console.log();
                     info("Use the ID above as thread_id for messaging commands.");

@@ -16,6 +16,7 @@ import { buildQuote } from "./reply-quote.js";
 import { sendLinkCard } from "./send-link.js";
 import { OUTBOX_DIR } from "../core/send-files.js";
 import { getApi, isLoggedIn } from "../core/zalo-client.js";
+import { pickBest } from "../utils/name-match.js";
 
 /** Thread type constants matching zca-js ThreadType enum */
 const THREAD_USER = 0;
@@ -393,7 +394,11 @@ export function registerTools(server, api, buffer, filter, config, nameCache, hi
         {
             title: "Search Zalo Threads",
             description:
-                "Search threads (groups/DMs) by name. Uses fuzzy Vietnamese-aware matching. Useful for finding a thread ID by name.",
+                "Search threads (groups/DMs) by name. Uses fuzzy Vietnamese-aware matching. Useful for finding a thread ID by name. " +
+                "Each result has `match`: `exact` (the whole name), `words` (whole words of the name, such as a first name) " +
+                "or `partial` (only part of a word: 'Quy' inside 'Quỳnh'). `best` is the one result safe to message: the only " +
+                "exact match, or with none, the only whole-word match. When `best` is null, ask the user which one before " +
+                "sending; never take the first result.",
             inputSchema: z.object({
                 query: z.string().min(1).describe("Search keyword (fuzzy match, case-insensitive, accent-insensitive)"),
                 type: z
@@ -408,8 +413,21 @@ export function registerTools(server, api, buffer, filter, config, nameCache, hi
                 if (!nameCache?.ready) {
                     return err("Thread name cache not initialized yet. Try again shortly.");
                 }
-                const results = nameCache.search(query, type, limit);
-                return ok({ results, total: results.length });
+                // `best` is judged on every hit, not only the first page: a second exact match past `limit` still makes it ambiguous.
+                const all = nameCache.search(query, type, Infinity);
+                const results = all.slice(0, limit);
+                const best = pickBest(all);
+                return ok({
+                    results,
+                    total: results.length,
+                    best: best
+                        ? { threadId: best.threadId, name: best.name, type: best.type, match: best.match }
+                        : null,
+                    ...(!best &&
+                        all.length > 0 && {
+                            note: "No single name matches. Ask the user which one (name and id) before sending anything.",
+                        }),
+                });
             } catch (e) {
                 console.error("[mcp-tools] zalo_search_threads error:", e.message);
                 return err(e.message);

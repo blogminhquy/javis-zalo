@@ -1,3 +1,5 @@
+import { MATCH_RANK, matchName } from "../utils/name-match.js";
+
 /**
  * In-memory cache mapping threadId → {name, type, memberCount}.
  * Built on startup by fetching all groups + friends from Zalo API.
@@ -185,11 +187,12 @@ export class ThreadNameCache {
     }
 
     /**
-     * Search threads by name with Vietnamese-aware fuzzy matching.
+     * Search threads by name with Vietnamese-aware fuzzy matching. Each hit says how it matched (`match`: exact,
+     * words or partial, see `utils/name-match.js`); stronger matches come first, then prefix hits, then by name.
      * @param {string} query - Search keyword
      * @param {"group"|"dm"|"all"} [type="all"] - Filter by thread type
      * @param {number} [limit=10] - Max results
-     * @returns {Array<{ threadId: string, name: string, type: "group"|"dm", memberCount?: number }>}
+     * @returns {Array<{ threadId: string, name: string, type: "group"|"dm", memberCount?: number, match: "exact"|"words"|"partial" }>}
      */
     search(query, type = "all", limit = 10) {
         const normalizedQuery = normalizeVietnamese(query);
@@ -198,14 +201,14 @@ export class ThreadNameCache {
         for (const [threadId, info] of this._cache) {
             if (type !== "all" && info.type !== type) continue;
 
-            const normalizedName = normalizeVietnamese(info.name);
-            if (normalizedName.includes(normalizedQuery)) {
-                results.push({ threadId, ...info });
+            const match = matchName(query, info.name);
+            if (match) {
+                results.push({ threadId, ...info, match });
             }
         }
 
-        // Sort: exact prefix match first, then alphabetical
         results.sort((a, b) => {
+            if (a.match !== b.match) return MATCH_RANK[a.match] - MATCH_RANK[b.match];
             const aNorm = normalizeVietnamese(a.name);
             const bNorm = normalizeVietnamese(b.name);
             const aPrefix = aNorm.startsWith(normalizedQuery) ? 0 : 1;

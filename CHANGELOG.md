@@ -2,6 +2,21 @@
 
 All notable changes to javis-zalo. Newest first.
 
+## [1.15.0] - 2026-12-02
+
+### Fixed
+- **A name search never puts a piece of a longer name first.** Javis issue #2061 (01/12/2026): a private message
+  went to someone whose name only contained the name the owner gave. Search was a plain substring test sorted by
+  prefix, so "Quy" listed "Quỳnh" above "Nguyễn Minh Quý", and the model took the first row. Hits now rank the whole
+  name first, then whole words of a name (a first name), then pieces of a word.
+
+### Added
+- **Every hit says how it matched.** `zalo_search_threads` results and `friend search --json` rows carry `match`:
+  `exact`, `words` or `partial`. Matching ignores accents, case and punctuation in both.
+- **`zalo_search_threads` names the one safe hit.** `best` is the only exact match or, with none, the only
+  whole-word match, judged on every hit and not only the first page. When there is no such hit, `best` is `null` and
+  `note` tells the model to ask the user which one before sending.
+
 ## [1.14.0] - 2026-11-20
 
 ### Fixed
