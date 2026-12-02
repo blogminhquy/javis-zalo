@@ -118,6 +118,50 @@ describe("ThreadNameCache", () => {
             const results = cache.search("Admin");
             assert.equal(results[0].name, "Admin Team");
         });
+
+        it("labels how each hit matched", () => {
+            const byName = Object.fromEntries(cache.search("Soạn").map((r) => [r.name, r.match]));
+            assert.deepEqual(byName, {
+                "Soạn hàng kho 2": "words",
+                "Soạn hàng Q. Vũ - QV": "words",
+                "Soạn Văn": "words",
+            });
+            assert.equal(cache.search("admin team")[0].match, "exact");
+        });
+    });
+
+    describe("search: a piece of a longer name never ranks above a whole word (Javis issue #2061)", () => {
+        beforeEach(async () => {
+            const api = createMockApi({}, [
+                { userId: "u1", displayName: "Quỳnh" },
+                { userId: "u2", displayName: "Nguyễn Minh Quý" },
+                { userId: "u3", displayName: "Quý" },
+            ]);
+            await cache.init(api);
+        });
+
+        it("exact first, then whole words, then pieces of a word", () => {
+            assert.deepEqual(
+                cache.search("Quý", "dm").map((r) => [r.threadId, r.match]),
+                [
+                    ["u3", "exact"],
+                    ["u2", "words"],
+                    ["u1", "partial"],
+                ],
+            );
+        });
+
+        it("a prefix piece no longer comes before a whole-word hit", () => {
+            // Before 1.15.0 "Quy" listed "Quỳnh" (a prefix hit) above "Nguyễn Minh Quý".
+            assert.deepEqual(
+                cache.search("Quy", "dm").map((r) => r.threadId),
+                ["u3", "u2", "u1"],
+            );
+            assert.deepEqual(
+                cache.search("minh quy", "dm").map((r) => [r.threadId, r.match]),
+                [["u2", "words"]],
+            );
+        });
     });
 
     describe("set (update)", () => {

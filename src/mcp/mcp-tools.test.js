@@ -175,3 +175,57 @@ describe("zalo_send_message replyToMsgId", () => {
         assert.deepEqual(calls, [["send", "hi", "g1", 1]]);
     });
 });
+
+/** Javis issue #2061: say which hit is safe to message, so a name that only contains the given one is never picked. */
+describe("zalo_search_threads best match", () => {
+    function search(entries) {
+        const nameCache = {
+            ready: true,
+            search: (query, type, limit) => entries.slice(0, limit),
+        };
+        const handlers = {};
+        registerTools(
+            { registerTool: (name, _spec, fn) => (handlers[name] = fn) },
+            {},
+            {},
+            {},
+            {},
+            nameCache,
+            null,
+            null,
+        );
+        return (args) => handlers.zalo_search_threads({ type: "all", limit: 10, ...args }).then(parse);
+    }
+    const hit = (threadId, name, match) => ({ threadId, name, type: "dm", match });
+
+    it("the only exact match is best", async () => {
+        const r = await search([hit("u3", "Quý", "exact"), hit("u2", "Nguyễn Minh Quý", "words")])({ query: "Quý" });
+        assert.deepEqual(r.best, { threadId: "u3", name: "Quý", type: "dm", match: "exact" });
+        assert.equal(r.note, undefined);
+        assert.equal(r.total, 2);
+    });
+
+    it("with no exact match, the only whole-word match is best", async () => {
+        const r = await search([hit("u2", "Nguyễn Minh Quý", "words"), hit("u1", "Quỳnh", "partial")])({
+            query: "Quy",
+        });
+        assert.equal(r.best.threadId, "u2");
+    });
+
+    it("a piece of a word alone is never best, and the tool says to ask", async () => {
+        const r = await search([hit("u1", "Quỳnh", "partial")])({ query: "Quy" });
+        assert.equal(r.best, null);
+        assert.match(r.note, /Ask the user which one/);
+    });
+
+    it("two exact matches, even past the limit, make it ambiguous", async () => {
+        const r = await search([hit("u3", "Quý", "exact"), hit("u9", "Quý", "exact")])({ query: "Quý", limit: 1 });
+        assert.equal(r.results.length, 1);
+        assert.equal(r.best, null);
+    });
+
+    it("no hit: no best and no note", async () => {
+        const r = await search([])({ query: "Zed" });
+        assert.deepEqual([r.best, r.note, r.total], [null, undefined, 0]);
+    });
+});
