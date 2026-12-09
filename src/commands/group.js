@@ -7,6 +7,7 @@ import { resolve } from "path";
 import { getApi } from "../core/zalo-client.js";
 import { success, error, info, output } from "../utils/output.js";
 import { describeItem, editNote, listBoard, pinActFrom, PIN_ACT } from "../core/group-notes.js";
+import { fetchGroupHistory } from "../core/group-history.js";
 
 export function registerGroupCommands(program) {
     const group = program.command("group").description("Manage groups");
@@ -117,8 +118,10 @@ export function registerGroupCommands(program) {
         .option("-n, --count <n>", "Number of messages to fetch", "20")
         .action(async (groupId, opts) => {
             try {
-                const result = await getApi().getGroupChatHistory(groupId, Number(opts.count));
-                const msgs = result?.groupMsgs || [];
+                // Zalo removed /api/group/history (zca-js getGroupChatHistory answers 404): read the cloud message
+                // service instead, see src/core/group-history.js.
+                const result = await fetchGroupHistory(getApi(), groupId, Number(opts.count));
+                const msgs = result.groupMsgs;
 
                 // Normalize messages into clean, storage-friendly JSON
                 const normalized = msgs.map((m) => {
@@ -148,13 +151,13 @@ export function registerGroupCommands(program) {
                 const payload = {
                     groupId,
                     count: normalized.length,
-                    hasMore: result?.more === 1,
+                    hasMore: result.more,
                     messages: normalized,
                 };
 
                 output(payload, program.opts().json, () => {
                     info(`${normalized.length} message(s) in group ${groupId}`);
-                    if (result?.more === 1) info("(more messages available)");
+                    if (result.more) info("(more messages available)");
                     console.log();
                     for (const m of normalized) {
                         const time = new Date(m.timestamp).toLocaleTimeString();

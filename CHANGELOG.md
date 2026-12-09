@@ -2,6 +2,20 @@
 
 All notable changes to javis-zalo. Newest first.
 
+## [1.16.0] - 2026-12-09
+
+### Fixed
+- **`group history` works again.** Zalo removed the group history endpoint behind zca-js `getGroupChatHistory`, so every
+  call answered `Get history failed: Request failed with status code 404`, for every group and every account. Javis
+  owner report, 09/12/2026: reading the photos posted in a group failed every time, and only the photos of the last
+  two hours (the MCP buffer) came back. The command now reads Zalo's cloud message service (`getCloudMessage`, the
+  one Zalo Web uses), one page of up to 50 messages at a time, until it has `-n` messages.
+  - The `--json` output keeps the same fields. Messages come oldest first; `hasMore` says older ones exist.
+  - The old endpoint is still tried when the first cloud read fails, and the error then names both failures.
+
+### Changed
+- zca-js `^2.4.0` (was `^2.2.0`): `getCloudMessage` arrived in 2.3.0.
+
 ## [1.15.0] - 2026-12-02
 
 ### Fixed
