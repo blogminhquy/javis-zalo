@@ -2,6 +2,14 @@
 
 All notable changes to javis-zalo. Newest first.
 
+## [1.17.0] - 2026-12-25
+
+### Added
+- **Recalled messages reach the consumer.** Zalo sends a recall as its own live event, which the MCP server did not listen
+  to, so an inbox kept showing a message its sender had taken back. It now arrives in the live buffer and the history as
+  a `chat.undo` entry with `recall: { msgId, cliMsgId }` naming the message, for this account's own messages too.
+- **A shared location keeps its coordinates.** `attachment.params` carries Zalo's raw `params` for location messages.
+
 ## [1.16.0] - 2026-12-09
 
 ### Fixed
