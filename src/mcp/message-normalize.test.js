@@ -2,6 +2,9 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
     threadTypeLabel,
+    extractAttachment,
+    extractRecall,
+    undoAsMessage,
     extractReplyTo,
     extractMentions,
     normalizeMessage,
@@ -57,6 +60,48 @@ describe("extractReplyTo", () => {
     it("nulls missing quote sub-fields", () => {
         const msg = fakeMsg({ quote: { ownerId: "u9" } });
         assert.deepEqual(extractReplyTo(msg), { senderId: "u9", senderName: null, text: null, msgId: null });
+    });
+});
+
+describe("recalled messages", () => {
+    const undo = {
+        threadId: "t1",
+        isGroup: false,
+        isSelf: true,
+        data: {
+            msgId: "900",
+            cliMsgId: "901",
+            uidFrom: "me",
+            ts: "1700000000000",
+            content: { globalMsgId: 123, cliMsgId: 456, deleteMsg: 0 },
+        },
+    };
+
+    it("names the message an undo event takes back, even with deleteMsg 0", () => {
+        const live = normalizeMessage(undoAsMessage(undo));
+        const kept = toHistoryMessage(undoAsMessage(undo));
+        for (const m of [live, kept]) {
+            assert.equal(m.type, "chat.undo");
+            assert.equal(m.threadType, "dm");
+            assert.equal(m.isSelf, true);
+            assert.deepEqual(m.recall, { msgId: "123", cliMsgId: "456" });
+        }
+        assert.equal(live.id, "900");
+    });
+
+    it("adds nothing to ordinary messages", () => {
+        assert.equal("recall" in normalizeMessage(fakeMsg()), false);
+        assert.equal(extractRecall({ title: "photo" }, "chat.photo"), null);
+        assert.equal(extractRecall({ deleteMsg: 1, globalMsgId: 0 }, "chat.undo"), null);
+    });
+});
+
+describe("shared location", () => {
+    it("keeps params, where Zalo puts the coordinates", () => {
+        const params = JSON.stringify({ latitude: 10.5, longitude: 106.5 });
+        assert.equal(extractAttachment({ title: "", params }, "chat.location.new").params, params);
+        assert.equal(extractAttachment({ params: { lat: 1 } }, "chat.location.new").params, '{"lat":1}');
+        assert.equal("params" in extractAttachment({ params }, "chat.photo"), false);
     });
 });
 

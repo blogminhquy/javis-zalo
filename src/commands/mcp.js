@@ -17,7 +17,7 @@ import { reconnectDelay } from "../mcp/reconnect.js";
 import { guardHandler, listenerErrorLogger, replayFeedFrom } from "../mcp/replay-feed.js";
 import { ThreadFilter } from "../mcp/thread-filter.js";
 import { loadMCPConfig, parseDuration } from "../mcp/mcp-config.js";
-import { normalizeMessage, toHistoryMessage } from "../mcp/message-normalize.js";
+import { normalizeMessage, toHistoryMessage, undoAsMessage } from "../mcp/message-normalize.js";
 import { normalizeReaction } from "../mcp/reactions.js";
 import { createMCPServer, SERVER_VERSION } from "../mcp/mcp-server.js";
 import { createLivePush, pushTargetFromEnv } from "../mcp/live-push.js";
@@ -414,6 +414,22 @@ export function registerMCPCommands(program) {
                         if (!filter.shouldWatch(entry.threadId, entry.threadType)) return;
                         buffer.push(entry.threadId, entry);
                         console.error(`[mcp] Buffered reaction in ${entry.threadType} ${entry.threadId}`);
+                    }),
+                );
+
+                // A recalled message (1.17.0) also comes as its own event. It goes to the live buffer and the history as a
+                // `chat.undo` entry whose `recall` names the message, whoever recalled it: a consumer that keeps the
+                // text has to know it was taken back. Nobody is notified about it.
+                api.listener.on(
+                    "undo",
+                    guardHandler("undo", (undo) => {
+                        const msg = undoAsMessage(undo);
+                        const hm = toHistoryMessage(msg);
+                        if (hm.threadId && hm.msgId) historyStore.ingest(hm.threadId, [hm]);
+                        const entry = normalizeMessage(msg);
+                        if (!entry.recall || !filter.shouldWatch(entry.threadId, entry.threadType)) return;
+                        buffer.push(entry.threadId, entry);
+                        console.error(`[mcp] Buffered recall in ${entry.threadType} ${entry.threadId}`);
                     }),
                 );
 

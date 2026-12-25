@@ -67,10 +67,46 @@ export function extractMentions(msg) {
  */
 export function extractAttachment(rawContent, msgType) {
     if (!rawContent || typeof rawContent !== "object") return null;
-    return {
+    const attachment = {
         type: msgType,
         url: rawContent.href || null,
         description: rawContent.title || null,
+    };
+    // A shared location keeps its coordinates in `params` (a JSON string or an object), nowhere else.
+    if (String(msgType || "").includes("location") && rawContent.params) {
+        const raw = rawContent.params;
+        attachment.params = (typeof raw === "string" ? raw : JSON.stringify(raw)).slice(0, 2000);
+    }
+    return attachment;
+}
+
+/**
+ * The message a recall ("undo") event takes back, or null for any other message. Zalo sends the event with
+ * `content: { globalMsgId, cliMsgId, deleteMsg, ... }`, live through zca-js `undo` and in the replayed history as a
+ * message of type `chat.undo`. `deleteMsg` can be 0, so the type decides, not that flag.
+ * @param {*} rawContent - data.content
+ * @param {string} [msgType] - data.msgType
+ * @returns {{ msgId: string|null, cliMsgId: string|null } | null}
+ */
+export function extractRecall(rawContent, msgType) {
+    if (!rawContent || typeof rawContent !== "object") return null;
+    if (msgType !== "chat.undo" && !Object.hasOwn(rawContent, "deleteMsg")) return null;
+    const id = (v) => (v === null || v === undefined || String(v) === "0" || v === "" ? null : String(v));
+    const recall = { msgId: id(rawContent.globalMsgId), cliMsgId: id(rawContent.cliMsgId) };
+    return recall.msgId || recall.cliMsgId ? recall : null;
+}
+
+/**
+ * Give a zca-js `undo` event the shape of a message, so the live buffer and the history treat it like the replayed one.
+ * @param {object} undo - zca-js Undo ({ data, threadId, isSelf, isGroup })
+ * @returns {object} a raw message for normalizeMessage() and toHistoryMessage()
+ */
+export function undoAsMessage(undo) {
+    return {
+        type: undo.isGroup ? 1 : 0,
+        threadId: undo.threadId,
+        isSelf: undo.isSelf === true,
+        data: { ...undo.data, msgType: "chat.undo" },
     };
 }
 
@@ -83,6 +119,7 @@ export function extractAttachment(rawContent, msgType) {
 export function normalizeMessage(msg, timestamp = Date.now()) {
     const rawContent = msg.data.content;
     const { isText, text, type } = resolveContent(rawContent, msg.data.msgType);
+    const recall = extractRecall(rawContent, msg.data.msgType);
     return {
         id: msg.data.msgId,
         // Zalo's client-side id of the same message. Reacting to it needs both ids (zalo_add_reaction).
@@ -101,6 +138,8 @@ export function normalizeMessage(msg, timestamp = Date.now()) {
         replyTo: extractReplyTo(msg),
         // Who was tagged, as in the history: a tag inside a link card has no "@Name" in the text to find.
         mentions: extractMentions(msg),
+        // Set only on a recall event: the message that was taken back (1.17.0).
+        ...(recall ? { recall } : {}),
     };
 }
 
@@ -114,6 +153,7 @@ export function normalizeMessage(msg, timestamp = Date.now()) {
  */
 export function toHistoryMessage(msg, fallbackTs = Date.now()) {
     const { isText, text, type } = resolveContent(msg.data?.content, msg.data?.msgType);
+    const recall = extractRecall(msg.data?.content, msg.data?.msgType);
     return {
         msgId: msg.data?.msgId,
         cliMsgId: msg.data?.cliMsgId !== null && msg.data?.cliMsgId !== undefined ? String(msg.data.cliMsgId) : null,
@@ -128,5 +168,6 @@ export function toHistoryMessage(msg, fallbackTs = Date.now()) {
         attachment: isText ? null : extractAttachment(msg.data?.content, msg.data?.msgType),
         replyTo: extractReplyTo(msg),
         mentions: extractMentions(msg),
+        ...(recall ? { recall } : {}),
     };
 }
