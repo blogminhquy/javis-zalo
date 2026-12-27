@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
 import { EventEmitter } from "node:events";
+import { parseMentionSpecs } from "../commands/msg.js";
 import { filesInside, isListening, needsLiveConfirm, sendAttachments } from "./send-files.js";
 
 /**
@@ -30,9 +31,9 @@ function fakeApi({ listening = true } = {}) {
                 ),
             );
         },
-        async sendMessage({ msg, attachments }, threadId, type) {
+        async sendMessage({ msg, attachments, ...rest }, threadId, type) {
             const uploaded = await api.uploadAttachment(attachments, threadId, type);
-            api.posted.push({ msg, threadId, type, uploaded });
+            api.posted.push({ msg, threadId, type, uploaded, ...rest });
             return { message: null, attachment: uploaded.map((_, i) => ({ msgId: 100 + i })) };
         },
         /** What the listener does on a `file_done` control frame. */
@@ -64,6 +65,26 @@ describe("isListening", () => {
         assert.equal(isListening(fakeApi()), true);
         assert.equal(isListening(fakeApi({ listening: false })), false);
         assert.equal(isListening({}), false);
+    });
+});
+
+describe("mentions in a caption", () => {
+    it("reach zca-js, and are left out when there are none", async () => {
+        const api = fakeApi();
+        const mentions = [{ pos: 3, uid: "123", len: 11 }];
+        await sendAttachments(api, { msg: "Dạ @Hùng Cường ạ", paths: ["/x/a.png"], mentions }, "9", 1);
+        await sendAttachments(api, { msg: "Dạ", paths: ["/x/a.png"], mentions: [] }, "9", 1);
+        assert.deepEqual(api.posted[0].mentions, mentions);
+        assert.equal("mentions" in api.posted[1], false);
+    });
+    it("a spec is pos:userId:len, and one that cannot be read is an error", () => {
+        assert.deepEqual(parseMentionSpecs(["0:123:5", "7:-1:4"]), [
+            { pos: 0, uid: "123", len: 5 },
+            { pos: 7, uid: "-1", len: 4 },
+        ]);
+        assert.deepEqual(parseMentionSpecs(undefined), []);
+        for (const bad of ["123", "0:123", "a:123:5", "0::5", "0:123:0", "0:123:5:1"])
+            assert.throws(() => parseMentionSpecs([bad]), /Bad --mention/, bad);
     });
 });
 

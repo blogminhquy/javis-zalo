@@ -101,7 +101,9 @@ function guardUploads(api) {
  * so a caller told "failed" never ends up with the file delivered behind its back.
  *
  * @param {object} api - zca-js API instance
- * @param {{ msg?: string, paths: string[] }} content
+ * @param {{ msg?: string, paths: string[], mentions?: { pos: number, uid: string, len: number }[] }} content
+ *   `mentions` count in a group: on one picture they sit in its caption, and with several files zca-js sends the
+ *   caption as a message of its own first, mentions included.
  * @param {string} threadId
  * @param {number} type - 0 = user, 1 = group
  * @param {{ timeoutMs?: number }} [opts]
@@ -113,7 +115,13 @@ export function sendAttachments(api, content, threadId, type, opts = {}) {
     return run;
 }
 
-async function sendOnce(api, { msg = "", paths }, threadId, type, { timeoutMs = UPLOAD_CONFIRM_TIMEOUT_MS } = {}) {
+async function sendOnce(
+    api,
+    { msg = "", paths, mentions = [] },
+    threadId,
+    type,
+    { timeoutMs = UPLOAD_CONFIRM_TIMEOUT_MS } = {},
+) {
     const waiting = paths.filter(needsLiveConfirm);
     if (waiting.length && !isListening(api)) {
         throw new Error(
@@ -127,7 +135,8 @@ async function sendOnce(api, { msg = "", paths }, threadId, type, { timeoutMs = 
     activeSend = send;
 
     let timer;
-    const sending = api.sendMessage({ msg, attachments: paths }, threadId, type);
+    const message = { msg, attachments: paths, ...(mentions.length > 0 && { mentions }) };
+    const sending = api.sendMessage(message, threadId, type);
     // The race below may settle first; a late rejection must not crash the process.
     sending.catch(() => {});
     const deadline = new Promise((_, reject) => {

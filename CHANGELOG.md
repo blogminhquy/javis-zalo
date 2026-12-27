@@ -9,6 +9,9 @@ All notable changes to javis-zalo. Newest first.
   to, so an inbox kept showing a message its sender had taken back. It now arrives in the live buffer and the history as
   a `chat.undo` entry with `recall: { msgId, cliMsgId }` naming the message, for this account's own messages too.
 - **A shared location keeps its coordinates.** `attachment.params` carries Zalo's raw `params` for location messages.
+- **A caption can mention people.** `msg send-image` and `msg send-file` take `--mention pos:userId:len`, like `msg send`,
+  so a picture and a real @mention go out together (Javis issue #2713). A spec that cannot be read is now an error in
+  all three commands; before, the message went out without the mention.
 
 ## [1.16.0] - 2026-12-09
 
