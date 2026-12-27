@@ -24,8 +24,9 @@ export function threadOfConversation(conv) {
 }
 
 /**
- * Labels in a stable shape: `[{ id, name, emoji, color, threads: [{ threadId, threadType }] }]`, in the
+ * Labels in a stable shape: `[{ id, name, emoji, color, createTime, threads: [{ threadId, threadType }] }]`, in the
  * order the owner arranged them in Zalo (`offset`). Garbage entries are dropped, never thrown on.
+ * `createTime` (ms, 0 when Zalo sends none) tells a renamed label from a new one that got the id of a deleted label.
  * @param {object} raw - zca-js getLabels() result
  */
 export function normalizeLabels(raw) {
@@ -47,6 +48,7 @@ export function normalizeLabels(raw) {
                 name: String(l.text).trim(),
                 emoji: String(l.emoji ?? ""),
                 color: String(l.color ?? ""),
+                createTime: Number(l.createTime) || 0,
                 offset: Number(l.offset ?? 0),
                 threads,
             };
@@ -56,7 +58,7 @@ export function normalizeLabels(raw) {
 }
 
 /**
- * The labels one thread carries, without the member lists: `[{ id, name, emoji, color }]`.
+ * The labels one thread carries, without the member lists: `[{ id, name, emoji, color, createTime }]`.
  * @param {ReturnType<typeof normalizeLabels>} labels
  * @param {string} threadId
  */

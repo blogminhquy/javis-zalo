@@ -15,6 +15,8 @@ All notable changes to javis-zalo. Newest first.
   - A Zalo chat carries one label, so `assign` takes the chat off the label it had, as the app does.
   - Each edit gets its own result (`ok`, `changed`, `id` or `error`), and the answer carries the labels after the change
     in the shape of `zalo_get_labels`, whose one-minute cache is updated too.
+- **`zalo_get_labels` also gives `createTime` of each label.** A new label takes the id after the highest one, so after
+  the newest label is deleted its id is used again. The time tells a renamed label from a new one.
 
 (1.17.0 is taken by a change that is still open.)
 
