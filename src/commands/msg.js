@@ -43,8 +43,29 @@ function exitSoon() {
     setTimeout(() => process.exit(), 200).unref();
 }
 
+const MENTION_HELP =
+    "Mention users in group message. Format: pos:userId:len (e.g. 0:USER_ID:5). Use userId=-1 for @All.";
+
+/**
+ * Parse `--mention` specs ("pos:userId:len", positions in UTF-16 units of the text). A spec that cannot be read is an
+ * error: zca-js drops it without a word, and the message would go out with no mention in it.
+ * @param {string[]} [specs]
+ * @returns {{ pos: number, uid: string, len: number }[]}
+ */
+export function parseMentionSpecs(specs) {
+    return (specs || []).map((spec) => {
+        const m = /^(\d+):(-1|\d+):([1-9]\d*)$/.exec(String(spec).trim());
+        if (!m) throw new Error(`Bad --mention "${spec}": expected pos:userId:len, e.g. 0:123456789:5`);
+        return { pos: Number(m[1]), uid: m[2], len: Number(m[3]) };
+    });
+}
+
 /** Shared action of send-image and send-file: same zca-js call, deadline on file uploads. */
 async function sendPaths(threadId, paths, opts) {
+    const mentions = parseMentionSpecs(opts.mention);
+    if (mentions.length && Number(opts.type) !== 1) throw new Error("--mention works in a group only (-t 1)");
+    if (mentions.length && !opts.caption)
+        throw new Error("--mention needs --caption: it marks names inside the caption");
     const api = getApi();
     const absPaths = paths.map((p) => resolve(p));
     const timeoutS = Number(opts.timeout);
@@ -52,9 +73,8 @@ async function sendPaths(threadId, paths, opts) {
     const own = Boolean(opts.listen) && absPaths.some(needsLiveConfirm) && !isListening(api);
     if (own) await openOwnListener(api);
     try {
-        return await sendAttachments(api, { msg: opts.caption, paths: absPaths }, threadId, Number(opts.type), {
-            timeoutMs,
-        });
+        const content = { msg: opts.caption, paths: absPaths, mentions };
+        return await sendAttachments(api, content, threadId, Number(opts.type), { timeoutMs });
     } finally {
         if (own) api.listener.stop();
     }
@@ -151,10 +171,7 @@ export function registerMsgCommands(program) {
     msg.command("send <threadId> <message>")
         .description("Send a text message with optional formatting")
         .option("-t, --type <n>", "Thread type: 0=User, 1=Group", "0")
-        .option(
-            "--mention <specs...>",
-            "Mention users in group message. Format: pos:userId:len (e.g. 0:USER_ID:5). Use userId=-1 for @All.",
-        )
+        .option("--mention <specs...>", MENTION_HELP)
         .option("--style <specs...>", "Text styles. Format: start:len:style (e.g. 0:5:bold 6:5:italic)")
         .option("--md", "Parse markdown-like formatting: **bold** *italic* __underline__ ~~strike~~ {red:text}")
         .option(
@@ -163,11 +180,7 @@ export function registerMsgCommands(program) {
         )
         .action(async (threadId, message, opts) => {
             try {
-                // Parse mention specs: "pos:uid:len" → { pos, uid, len }
-                const mentions = (opts.mention || []).map((spec) => {
-                    const [pos, uid, len] = spec.split(":");
-                    return { pos: Number(pos), uid, len: Number(len) };
-                });
+                const mentions = parseMentionSpecs(opts.mention);
 
                 // Parse text styles
                 let styles = [];
@@ -215,6 +228,7 @@ export function registerMsgCommands(program) {
         .description("Send one or more images")
         .option("-t, --type <n>", "Thread type: 0=User, 1=Group", "0")
         .option("-m, --caption <text>", "Caption text", "")
+        .option("--mention <specs...>", `${MENTION_HELP} Positions count in the caption.`)
         .option("--timeout <seconds>", "Give up when Zalo has not confirmed a file upload by then", "60")
         .option("--listen", LISTEN_HELP)
         .action(async (threadId, paths, opts) => {
@@ -231,6 +245,7 @@ export function registerMsgCommands(program) {
         .description("Send files (docx, pdf, zip, etc.)")
         .option("-t, --type <n>", "Thread type: 0=User, 1=Group", "0")
         .option("-m, --caption <text>", "Caption text", "")
+        .option("--mention <specs...>", `${MENTION_HELP} Positions count in the caption.`)
         .option("--timeout <seconds>", "Give up when Zalo has not confirmed the upload by then", "60")
         .option("--listen", LISTEN_HELP)
         .action(async (threadId, paths, opts) => {
