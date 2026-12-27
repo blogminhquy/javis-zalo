@@ -24,6 +24,7 @@ function fakeApi(tag, calls) {
         getPendingGroupMembers: async () => (calls.push([tag, "pending"]), { time: 1, users: [] }),
         reviewPendingMemberRequest: async () => (calls.push([tag, "review"]), { 300: 0 }),
         getLabels: async () => (calls.push([tag, "labels"]), { labelData: [], version: 1 }),
+        updateLabels: async (p) => (calls.push([tag, "write labels"]), { ...p, version: 2 }),
     };
 }
 
@@ -51,9 +52,10 @@ describe("tools use the live API after a re-login", () => {
         await h.zalo_list_join_requests({ threadId: "G1" });
         await h.zalo_review_join_requests({ threadId: "G1", userIds: ["300"], action: "approve" });
         await h.zalo_get_labels({ refresh: true });
+        await h.zalo_edit_labels({ ops: [{ op: "create", name: "VIP" }] });
         assert.deepEqual(
             calls.map((c) => c[0]),
-            ["new", "new", "new"],
+            ["new", "new", "new", "new", "new"],
         );
     });
 

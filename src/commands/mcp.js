@@ -417,7 +417,7 @@ export function registerMCPCommands(program) {
                     }),
                 );
 
-                // A recalled message (1.17.0) also comes as its own event. It goes to the live buffer and the history as a
+                // A recalled message (1.19.0) also comes as its own event. It goes to the live buffer and the history as a
                 // `chat.undo` entry whose `recall` names the message, whoever recalled it: a consumer that keeps the
                 // text has to know it was taken back. Nobody is notified about it.
                 api.listener.on(

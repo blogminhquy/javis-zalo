@@ -1,14 +1,15 @@
 /**
  * MCP tool registrations for Zalo message access and sending.
- * Registers 16 tools: zalo_get_messages, zalo_get_history, zalo_search_history, zalo_send_message,
+ * Registers 17 tools: zalo_get_messages, zalo_get_history, zalo_search_history, zalo_send_message,
  * zalo_send_link, zalo_send_typing, zalo_send_file, zalo_add_reaction, zalo_list_threads, zalo_search_threads, zalo_mark_read, zalo_view_media,
- * zalo_get_group_joins, zalo_list_join_requests, zalo_review_join_requests, zalo_get_labels.
+ * zalo_get_group_joins, zalo_list_join_requests, zalo_review_join_requests, zalo_get_labels, zalo_edit_labels.
  */
 
 import { z } from "zod";
 import { downloadMedia, openFile } from "./media-downloader.js";
 import { parseTimeBoundary } from "./history-store.js";
 import { ADMIN_HINT, pendingFromApi, reviewOutcomes } from "./join-requests.js";
+import { LABEL_OPS, MAX_OPS, createLabelEditor } from "./label-edits.js";
 import { createLabelReader, labelsOfThread } from "./labels.js";
 import { REACTIONS, reactToMessage } from "./reactions.js";
 import { MAX_FILES_PER_SEND, sendFileFromOutbox } from "./send-file.js";
@@ -766,6 +767,49 @@ export function registerTools(server, api, buffer, filter, config, nameCache, hi
                 return ok({ count: labels.length, labels, version, cached });
             } catch (e) {
                 console.error("[mcp-tools] zalo_get_labels error:", e.message);
+                return err(e.message);
+            }
+        },
+    );
+
+    // --- zalo_edit_labels ---
+    const editLabels = createLabelEditor({
+        getLabels: () => live().getLabels(),
+        updateLabels: (payload) => live().updateLabels(payload),
+    });
+    server.registerTool(
+        "zalo_edit_labels",
+        {
+            title: "Edit Zalo Chat Labels",
+            description:
+                "Change the owner's chat labels in Zalo itself, seen on their phone too. ops runs in order: " +
+                'create {name, color?}; rename {id, name}; recolor {id or name, color "#rrggbb"}; delete {id or name}; ' +
+                "assign {id or name, threadId, threadType} puts the label on a chat; clear {threadId, threadType} takes " +
+                "the chat's label off. A Zalo chat carries ONE label, so assign replaces the one it had. Label ids come " +
+                "from zalo_get_labels. Returns one result per op and the labels after the change.",
+            inputSchema: z.object({
+                ops: z
+                    .array(
+                        z.object({
+                            op: z.enum(LABEL_OPS),
+                            id: z.number().int().optional().describe("Label id from zalo_get_labels"),
+                            name: z.string().max(100).optional().describe("Label name (the new name for rename)"),
+                            color: z.string().optional().describe('Color as "#rrggbb"'),
+                            threadId: z.string().optional().describe("Chat for assign and clear"),
+                            threadType: z.number().int().min(0).max(1).default(0).describe("0=User, 1=Group"),
+                        }),
+                    )
+                    .min(1)
+                    .max(MAX_OPS),
+            }),
+        },
+        async ({ ops }) => {
+            try {
+                const { raw, changed, results } = await editLabels(ops);
+                const { labels, version } = readLabels.set(raw);
+                return ok({ changed, results, count: labels.length, labels, version });
+            } catch (e) {
+                console.error("[mcp-tools] zalo_edit_labels error:", e.message);
                 return err(e.message);
             }
         },

@@ -24,8 +24,9 @@ export function threadOfConversation(conv) {
 }
 
 /**
- * Labels in a stable shape: `[{ id, name, emoji, color, threads: [{ threadId, threadType }] }]`, in the
+ * Labels in a stable shape: `[{ id, name, emoji, color, createTime, threads: [{ threadId, threadType }] }]`, in the
  * order the owner arranged them in Zalo (`offset`). Garbage entries are dropped, never thrown on.
+ * `createTime` (ms, 0 when Zalo sends none) tells a renamed label from a new one that got the id of a deleted label.
  * @param {object} raw - zca-js getLabels() result
  */
 export function normalizeLabels(raw) {
@@ -47,6 +48,7 @@ export function normalizeLabels(raw) {
                 name: String(l.text).trim(),
                 emoji: String(l.emoji ?? ""),
                 color: String(l.color ?? ""),
+                createTime: Number(l.createTime) || 0,
                 offset: Number(l.offset ?? 0),
                 threads,
             };
@@ -56,7 +58,7 @@ export function normalizeLabels(raw) {
 }
 
 /**
- * The labels one thread carries, without the member lists: `[{ id, name, emoji, color }]`.
+ * The labels one thread carries, without the member lists: `[{ id, name, emoji, color, createTime }]`.
  * @param {ReturnType<typeof normalizeLabels>} labels
  * @param {string} threadId
  */
@@ -67,29 +69,41 @@ export function labelsOfThread(labels, threadId) {
 }
 
 /**
- * Cached reader around `api.getLabels()`.
+ * Cached reader around `api.getLabels()`. `read.set(raw)` puts a table just written (label-edits.js) in the cache, so
+ * the next read says what the edit left behind.
  * @param {{ getLabels: () => Promise<object> }} api
  * @param {{ ttlSeconds?: number, now?: () => number }} [opts]
  */
 export function createLabelReader(api, { ttlSeconds = LABEL_CACHE_SECONDS, now = () => Date.now() } = {}) {
     let cache = null; // { at, labels, version, lastUpdateTime }
     let inflight = null;
-    return async function read({ refresh = false } = {}) {
+    let sets = 0;
+    const remember = (raw) => {
+        cache = {
+            at: now(),
+            labels: normalizeLabels(raw),
+            version: raw?.version ?? null,
+            lastUpdateTime: raw?.lastUpdateTime ?? null,
+        };
+        return cache;
+    };
+    async function read({ refresh = false } = {}) {
         if (!refresh && cache && now() - cache.at < ttlSeconds * 1000) return { ...cache, cached: true };
         if (!inflight) {
             inflight = (async () => {
+                const before = sets;
                 const raw = await api.getLabels();
-                cache = {
-                    at: now(),
-                    labels: normalizeLabels(raw),
-                    version: raw?.version ?? null,
-                    lastUpdateTime: raw?.lastUpdateTime ?? null,
-                };
-                return cache;
+                // An edit was written while this read was on its way: the written table is the newer one.
+                return sets === before ? remember(raw) : cache;
             })().finally(() => {
                 inflight = null;
             });
         }
         return { ...(await inflight), cached: false };
+    }
+    read.set = (raw) => {
+        sets++;
+        return remember(raw);
     };
+    return read;
 }

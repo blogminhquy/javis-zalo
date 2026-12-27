@@ -138,7 +138,7 @@ export function normalizeMessage(msg, timestamp = Date.now()) {
         replyTo: extractReplyTo(msg),
         // Who was tagged, as in the history: a tag inside a link card has no "@Name" in the text to find.
         mentions: extractMentions(msg),
-        // Set only on a recall event: the message that was taken back (1.17.0).
+        // Set only on a recall event: the message that was taken back (1.19.0).
         ...(recall ? { recall } : {}),
     };
 }
