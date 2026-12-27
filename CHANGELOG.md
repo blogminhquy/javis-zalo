@@ -2,6 +2,24 @@
 
 All notable changes to javis-zalo. Newest first.
 
+## [1.18.0] - 2026-12-27
+
+### Added
+- **`zalo_edit_labels` changes the owner's chat labels.** One call takes a list of edits: `create`, `rename`, `recolor`,
+  `delete` a label, `assign` one to a chat, `clear` it. Until now the MCP could only read labels
+  (`zalo_get_labels`), and `label update <json>` needs the whole table as one command argument, which is too long for a
+  Windows command line once a few hundred chats carry a label.
+  - Zalo stores all labels as one versioned table. The tool reads it fresh, applies the edits, keeps every field it does
+    not know and writes once. When the app changed the labels at the same moment, it reads again and repeats the edits on
+    the new table, up to three times.
+  - A Zalo chat carries one label, so `assign` takes the chat off the label it had, as the app does.
+  - Each edit gets its own result (`ok`, `changed`, `id` or `error`), and the answer carries the labels after the change
+    in the shape of `zalo_get_labels`, whose one-minute cache is updated too.
+- **`zalo_get_labels` also gives `createTime` of each label.** A new label takes the id after the highest one, so after
+  the newest label is deleted its id is used again. The time tells a renamed label from a new one.
+
+(1.17.0 is taken by a change that is still open.)
+
 ## [1.16.0] - 2026-12-09
 
 ### Fixed

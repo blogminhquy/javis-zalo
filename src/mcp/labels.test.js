@@ -7,7 +7,15 @@ import { registerTools } from "./mcp-tools.js";
 function raw() {
     return {
         labelData: [
-            { id: 2, text: "Gia đình", conversations: ["111", "g900", "111"], color: "#f00", emoji: "🏠", offset: 1 },
+            {
+                id: 2,
+                text: "Gia đình",
+                conversations: ["111", "g900", "111"],
+                color: "#f00",
+                emoji: "🏠",
+                offset: 1,
+                createTime: 1700000000000,
+            },
             { id: 1, text: "Khách hàng", conversations: ["222"], color: "#0f0", emoji: "", offset: 0 },
             { id: 3, text: "  ", conversations: ["333"] },
             null,
@@ -38,6 +46,7 @@ describe("normalizeLabels", () => {
             { threadId: "900", threadType: 1 },
         ]);
         assert.equal(labels[1].emoji, "🏠");
+        assert.deepEqual([labels[0].createTime, labels[1].createTime], [0, 1700000000000]);
     });
 
     it("never throws on garbage", () => {
@@ -49,7 +58,9 @@ describe("normalizeLabels", () => {
 describe("labelsOfThread", () => {
     it("returns the labels of one chat without member lists", () => {
         const labels = normalizeLabels(raw());
-        assert.deepEqual(labelsOfThread(labels, "900"), [{ id: 2, name: "Gia đình", emoji: "🏠", color: "#f00" }]);
+        assert.deepEqual(labelsOfThread(labels, "900"), [
+            { id: 2, name: "Gia đình", emoji: "🏠", color: "#f00", createTime: 1700000000000 },
+        ]);
         assert.deepEqual(labelsOfThread(labels, "999"), []);
         assert.deepEqual(labelsOfThread(labels, ""), []);
     });
